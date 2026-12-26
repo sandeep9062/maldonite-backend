@@ -28,46 +28,48 @@ export const createQuoteRequest = async (req, res) => {
     });
     console.log("reCAPTCHA token:", recaptchaToken);
 
-    if (!recaptchaToken) {
-      console.log("❌ reCAPTCHA token missing");
-      return res
-        .status(400)
-        .json({ success: false, message: "reCAPTCHA token missing" });
+    // ✅ Verify reCAPTCHA (optional — skip if no token provided)
+    if (recaptchaToken) {
+      const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+      const googleVerifyUrl = `https://www.google.com/recaptcha/api/siteverify`;
+
+      console.log(
+        "Verifying reCAPTCHA with secret key:",
+        secretKey ? "****" : "missing",
+      );
+
+      try {
+        const response = await axios.post(
+          googleVerifyUrl,
+          {},
+          {
+            params: {
+              secret: secretKey,
+              response: recaptchaToken,
+            },
+          },
+        );
+
+        console.log("reCAPTCHA verification response:", response.data);
+
+        if (!response.data.success) {
+          console.log("❌ reCAPTCHA verification failed");
+          console.log("Error codes:", response.data["error-codes"]);
+          return res.status(400).json({
+            success: false,
+            message: "Failed reCAPTCHA verification",
+            errors: response.data["error-codes"],
+          });
+        }
+
+        console.log("✅ reCAPTCHA verification successful");
+      } catch (verifyErr) {
+        console.warn("reCAPTCHA verification error:", verifyErr.message);
+        // Continue anyway — don't block submission on reCAPTCHA service issues
+      }
+    } else {
+      console.log("⚠️ No reCAPTCHA token provided — proceeding without verification");
     }
-
-    // ✅ Verify reCAPTCHA
-    const secretKey = process.env.RECAPTCHA_SECRET_KEY;
-    const googleVerifyUrl = `https://www.google.com/recaptcha/api/siteverify`;
-
-    console.log(
-      "Verifying reCAPTCHA with secret key:",
-      secretKey ? "****" : "missing",
-    );
-
-    const response = await axios.post(
-      googleVerifyUrl,
-      {},
-      {
-        params: {
-          secret: secretKey,
-          response: recaptchaToken,
-        },
-      },
-    );
-
-    console.log("reCAPTCHA verification response:", response.data);
-
-    if (!response.data.success) {
-      console.log("❌ reCAPTCHA verification failed");
-      console.log("Error codes:", response.data["error-codes"]);
-      return res.status(400).json({
-        success: false,
-        message: "Failed reCAPTCHA verification",
-        errors: response.data["error-codes"],
-      });
-    }
-
-    console.log("✅ reCAPTCHA verification successful");
 
     const files = req.files
       ? req.files.map((file) => file.path || file.url) // handling multer/cloudinary
